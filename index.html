@@ -2797,7 +2797,7 @@ document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark');}
     return K[K.length-1].slice(1);
   }
   function buildFab(root){
-    plinth(root, 4.7);
+    // no plinth: the cell stands on the bay's raised floor, built in dressFab
     const glass = std(0x9fc4e8, 0.05, 0.1, {transparent:true, opacity:0.13, depthWrite:false});
     const frame = std(0x9aa6b6, 0.3, 0.8);
     const granite = std(0x262a31, 0.62, 0.15);
@@ -3099,7 +3099,7 @@ document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark');}
       coreM.emissiveIntensity = on ? 2.4*fl : 0.4;
       st.k = k; st.u = u; st.count = count; st.done = n + (u >= SE ? 1 : 0); st.exposing = on;
     }
-    return {update, focus:[0.3, 1.6, -0.6], T, N, st, railXZ, LL, RY};
+    return {update, focus:[0.3, 1.6, -0.6], T, N, st, railXZ, LL, RY, mkFoup, glass, frame};
   }
 
 
@@ -3392,19 +3392,99 @@ document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark');}
        exposed by the room light. Amber fan filter units, their laminar
        downflow, hanger rods holding the OHT rail, a stack light on the
        scanner and a panel printing the lot's live state. */
-    const CY = 6.0;
-    [[-2.6, -0.2], [-0.6, 1.5], [1.1, -0.9], [2.7, 0.9], [-0.5, -2.1]].forEach(([x, z]) => {
-      add(root, rbox(1.5, 0.05, 0.95, 0.02), glow(0xffcf7a, 1.0), x, CY, z, false);
-      add(root, rbox(1.62, 0.12, 1.07, 0.03), MAT.dark, x, CY + 0.09, z, false);
+    /* Like the under-ice stage, this one has no plinth: the bay runs on
+       past the hero cell into the fog. A raised floor of perforated
+       tiles fades out at its edges, an FFU ceiling grid runs back into
+       the distance, and the cell is one of a row of tools, with a back
+       row of tools on its own intrabay OHT line carrying other lots. */
+    const CY = 6.2, RY = api.RY;
+    const fc = document.createElement('canvas'); fc.width = fc.height = 2048;
+    const fg = fc.getContext('2d'), FS = 48, TP = 2048/64;
+    fg.fillStyle = '#a4a9b2'; fg.fillRect(0, 0, 2048, 2048);
+    for(let i=0;i<64;i++) for(let j=0;j<64;j++){
+      if((i + j) % 2) continue;
+      fg.fillStyle = 'rgba(40,46,58,0.28)';
+      for(let a=0;a<4;a++) for(let b=0;b<4;b++){ fg.beginPath(); fg.arc(i*TP + 5 + a*7.3, j*TP + 5 + b*7.3, 1.6, 0, Math.PI*2); fg.fill(); }
+    }
+    fg.strokeStyle = 'rgba(40,46,58,0.6)'; fg.lineWidth = 2;
+    for(let i=0;i<=64;i++){ fg.beginPath(); fg.moveTo(i*TP, 0); fg.lineTo(i*TP, 2048); fg.stroke(); fg.beginPath(); fg.moveTo(0, i*TP); fg.lineTo(2048, i*TP); fg.stroke(); }
+    fg.globalCompositeOperation = 'destination-in';
+    const fade = fg.createRadialGradient(1024, 1024, 420, 1024, 1024, 1024);
+    fade.addColorStop(0, 'rgba(0,0,0,1)'); fade.addColorStop(1, 'rgba(0,0,0,0)');
+    fg.fillStyle = fade; fg.fillRect(0, 0, 2048, 2048);
+    const fTex = new THREE.CanvasTexture(fc); fTex.encoding = THREE.sRGBEncoding; fTex.anisotropy = 8;
+    const floorM = new THREE.MeshStandardMaterial({map:fTex, transparent:true, roughness:0.6, metalness:0.08});
+    const floor = add(root, new THREE.PlaneGeometry(FS, FS), floorM, 0, TOP - 0.002, -2.5, false);
+    floor.rotation.x = -Math.PI/2; floor.receiveShadow = renderer.shadowMap.enabled;
+    const tintFloor = l => floorM.color.copy(l ? lin(0xc9b48a) : lin(0x272d38));
+    tintFloor(LIGHT);
+    addEventListener('themechange', e => tintFloor(e.detail === 'light'));
+    // amber aisle lines
+    [1.75, -5.7].forEach(z => add(root, new THREE.BoxGeometry(34, 0.004, 0.06), std(0xc98a3c, 0.6, 0.1), 0, TOP + 0.002, z, false));
+
+    // FFU ceiling grid, instanced, plus the shafts right over the cell
+    const fx = [], fz = [1.3, -1.1, -3.5, -5.9, -8.3, -10.7];
+    for(let x=-13.2; x<=13.2; x+=2.4) fz.forEach(z => fx.push([x, z]));
+    const ffuL = new THREE.InstancedMesh(rbox(1.5, 0.05, 0.95, 0.02), glow(0xffcf7a, 1.0), fx.length);
+    const ffuF = new THREE.InstancedMesh(rbox(1.62, 0.12, 1.07, 0.03), MAT.dark, fx.length);
+    const mm = new THREE.Matrix4();
+    fx.forEach(([x, z], i) => { mm.makeTranslation(x, CY, z); ffuL.setMatrixAt(i, mm); mm.makeTranslation(x, CY + 0.09, z); ffuF.setMatrixAt(i, mm); });
+    root.add(ffuL, ffuF);
+    [[-2.4, -1.1], [0, 1.3], [2.4, -1.1], [-0.0, -3.5]].forEach(([x, z]) => {
       const sh = shaft(root, x, z, 0.75, 1.5, CY - 0.3, 0xffd58a, 0.045); sh.position.y = 0.3 + (CY - 0.3)/2;
     });
-    const flow = swarm(root, mobile ? 150 : 360, 0xffd9a0, 0.045, 0.5,
-      (a, i) => { a[i*3] = (R01(i)-0.5)*7.5; a[i*3+1] = 0.3 + R01(i+3)*5.6; a[i*3+2] = -3 + R01(i+9)*5.4; },
+    const flow = swarm(root, mobile ? 200 : 520, 0xffd9a0, 0.045, 0.5,
+      (a, i) => { a[i*3] = (R01(i)-0.5)*16; a[i*3+1] = 0.3 + R01(i+3)*5.8; a[i*3+2] = -7 + R01(i+9)*9.5; },
       (a, i, t, dt) => { a[i*3+1] -= dt*(0.45 + (i%7)*0.04); if(a[i*3+1] < 0.32) a[i*3+1] = CY - 0.1; });
     const p = {};
     for(let s=0.3; s<api.LL; s+=1.15){
       api.railXZ(s, p);
-      add(root, cylY(0.015, 0.015, CY - api.RY - 0.1, 6), MAT.steel, p.x, (CY + api.RY + 0.1)/2, p.z, false);
+      add(root, cylY(0.015, 0.015, CY - RY - 0.1, 6), MAT.steel, p.x, (CY + RY + 0.1)/2, p.z, false);
+    }
+
+    // the rest of the bay: generic process tools facing the aisle, each with load ports and a stack light
+    const blink = [];
+    // a dimmer shell than the hero cell's, so the cell reads first and the bay recedes
+    const bayShell = std(0x7e8896, 0.42, 0.2);
+    function tool(x, z, w, d, h, face){
+      const g = new THREE.Group(); g.position.set(x, TOP, z); g.rotation.y = face; root.add(g);
+      add(g, rbox(w, h, d, 0.06), bayShell, 0, h/2, 0);
+      add(g, rbox(w*0.8, h*0.38, 0.03, 0.01), MAT.glass, 0, h*0.58, d/2 + 0.005, false);
+      add(g, rbox(w*0.8, 0.025, 0.02, 0.006), MAT.cyanG, 0, h*0.82, d/2 + 0.02, false);
+      add(g, rbox(w*0.55, 0.35, d*0.5, 0.04), bayShell, -w*0.12, h + 0.17, -d*0.1);
+      [-0.32, 0.32].forEach((px, k) => {
+        if(w < 1.4 && k) return;
+        add(g, rbox(0.44, 0.75, 0.42, 0.03), bayShell, px*w/1.6, 0.375, d/2 + 0.3);
+        add(g, rbox(0.48, 0.03, 0.48, 0.01), MAT.alu, px*w/1.6, 0.765, d/2 + 0.3);
+        if(R01(x*7 + z*3 + k) > 0.35){ const f = api.mkFoup(); root.remove(f); g.add(f); f.position.set(px*w/1.6, 0.78, d/2 + 0.3); f.rotation.y = Math.PI/2; }
+      });
+      const lp = [0x3fd17a, 0xf5a35c].map((c, i) => { const m = glow(c, 0.3); add(g, cylY(0.05, 0.05, 0.09, 14), m, w/2 - 0.12, h + 0.12 + i*0.1, d/2 - 0.12, false); return m; });
+      blink.push({lp, ph:R01(x + z*5)*6, busy:R01(x*3 - z) > 0.4});
+    }
+    // hero row, either side of the cell
+    tool(5.3, -0.9, 2.2, 2.2, 2.0, 0); tool(8.9, -0.9, 2.6, 2.0, 2.3, 0); tool(12.6, -0.9, 2.2, 2.2, 1.9, 0);
+    tool(-9.6, -0.6, 2.4, 2.0, 2.1, 0); tool(-13.1, -0.6, 2.2, 2.0, 2.0, 0);
+    // a second stocker down the row
+    const s2 = new THREE.Group(); s2.position.set(-6.1, TOP, -0.2); root.add(s2);
+    add(s2, rbox(1.3, 2.75, 3.0, 0.05), bayShell, -0.1, 1.375, 0);
+    add(s2, new THREE.BoxGeometry(0.02, 2.4, 2.8), api.glass, 0.56, 1.5, 0, false);
+    for(let r=0;r<3;r++) for(let c=0;c<4;c++){ const f = api.mkFoup(); root.remove(f); s2.add(f); f.position.set(-0.3, 0.25 + r*0.7, -1.0 + c*0.65); }
+    add(s2, rbox(0.03, 0.025, 2.8, 0.008), MAT.cyanG, 0.6, 2.65, 0, false);
+    // back row across the aisle, facing it, on its own OHT line
+    for(let x=-12.6; x<=13; x+=3.6) tool(x, -7.6, 2.4, 1.8, 1.9 + R01(x)*0.6, 0);
+    const ZB = -6.4;
+    add(root, new THREE.BoxGeometry(40, 0.1, 0.1), api.frame, 0, RY, ZB, false);
+    add(root, new THREE.BoxGeometry(40, 0.04, 0.06), MAT.dark, 0, RY + 0.08, ZB, false);
+    for(let x=-19; x<=19; x+=1.6) add(root, cylY(0.015, 0.015, CY - RY - 0.1, 6), MAT.steel, x, (CY + RY + 0.1)/2, ZB, false);
+    const cars = [];
+    for(let i=0;i<(mobile ? 3 : 5);i++){
+      const c = new THREE.Group(); root.add(c);
+      add(c, rbox(0.32, 0.1, 0.22, 0.03), MAT.dark, 0, RY - 0.08, 0);
+      add(c, rbox(0.7, 0.3, 0.44, 0.06), MAT.shell, 0, RY - 0.3, 0);
+      add(c, rbox(0.71, 0.04, 0.45, 0.01), MAT.amber, 0, RY - 0.22, 0);
+      add(c, rbox(0.3, 0.05, 0.3, 0.012), MAT.dark, 0, RY - 0.445, 0);
+      if(i % 3 !== 2){ const f = api.mkFoup(); root.remove(f); c.add(f); f.position.y = RY - 0.47 - 0.365; }
+      cars.push({c, off:i*8.3, v:1.3 + (i%2)*0.35});
     }
     const sl = new THREE.Group(); sl.position.set(3.3, TOP + 2.2, 0.08); root.add(sl);
     add(sl, cylY(0.02, 0.02, 0.3, 8), MAT.steel, 0, 0.15, 0);
@@ -3418,6 +3498,8 @@ document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark');}
     const S = api.st;
     return (t, dt) => {
       flow.update(t, dt);
+      cars.forEach(o => { o.c.position.set(-20 + ((t*o.v + o.off) % 40), 0, ZB); });
+      blink.forEach(b => { b.lp[0].emissiveIntensity = 1.6; b.lp[1].emissiveIntensity = b.busy && Math.sin(t*4 + b.ph) > 0.4 ? 2.2 : 0.12; });
       lamps[0].emissiveIntensity = 1.8;
       lamps[1].emissiveIntensity = S.exposing && Math.sin(t*9) > 0 ? 2.4 : 0.15;
       lamps[2].emissiveIntensity = 0.12;
@@ -3441,7 +3523,7 @@ document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark');}
     // deck gates it (cards 1 and 2 show the SCARA, card 3 on flies the camera to the blimp)
     {sel:'#work',     gate:true, build:buildBlimp, dress:dressBlimp, cam:{az: 0.3, d:12.0, h:3.4, ly:2.8, sh:0.6}, skyL:[0x9a8a86, 0xe3c99c], sky:[0x070a1c, 0x1e2452], hemi:0xc0b8ff, label:'Blimp · catch and score'},
     {sel:'#projects', build:buildRover, dress:dressRover, cam:{az:-0.55, d:10.0, h:5.0, ly:1.1, sh:0.6, fit:1.22}, skyL:[0xbfa883, 0xe1d0ae], sky:[0x050912, 0x10203a], hemi:0xa8c8ff, label:'Rover, quadrotor and flapping wing'},
-    {sel:'#certs',    build:buildFab,   dress:dressFab,   cam:{az:-0.45, d:13.0, h:5.6, ly:1.9, sh:0.6, fit:1.3}, skyL:[0xcdb07a, 0xecdcb2], sky:[0x0b0803, 0x2e220c], hemi:0xffd89a, label:'Litho bay · stocker, OHT and EUV scanner'},
+    {sel:'#certs',    build:buildFab,   dress:dressFab,   cam:{az:-0.45, d:13.0, h:5.2, ly:2.5, sh:0.6, fit:1.12}, skyL:[0xcdb07a, 0xecdcb2], sky:[0x0b0803, 0x2e220c], hemi:0xffd89a, label:'Litho bay · stocker, OHT and EUV scanner'},
     {sel:'#contact',  build:buildTB4,   dress:dressTB4,   cam:{az:-0.1,  d:10.5, h:4.2, ly:0.75, sh:0.55}, skyL:[0xc6b08a, 0xe8d9b9], sky:[0x04070f, 0x0c1830], hemi:0xa8c8ff, label:'TurtleBot 4 · patrol'}
   ];
   const stages = DEFS.filter(s => document.querySelector(s.sel));
