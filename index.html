@@ -2779,6 +2779,329 @@ document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark');}
     return {update, focus:[0.3, 0.8, 0.4], bot};
   }
 
+  /*  LITHO BAY, for the industry certifications (Daifuku AMHS, NL-U.S.
+     semiconductor programme). One lot makes the whole trip: the stocker
+     crane pulls a FOUP off its shelf onto the OHT port, an overhead hoist
+     vehicle lifts it, rides the ceiling rail loop and lowers it onto the
+     scanner's load port, the EFEM handler moves the wafer onto the wafer
+     stage, the stage steps and scans every die under the projection lens
+     (reticle stage counter-scanning above, tin plasma source firing), then
+     everything runs in reverse and the next shelf goes. Keyframed on one
+     28 s clock so the hand-offs always line up. */
+  function kf(K, u){
+    if(u <= K[0][0]) return K[0].slice(1);
+    for(let i=1;i<K.length;i++) if(u < K[i][0]){
+      const a = K[i-1], b = K[i], e = smoothstep((u - a[0])/(b[0] - a[0]));
+      return b.slice(1).map((v, j) => a[j+1] + (v - a[j+1])*e);
+    }
+    return K[K.length-1].slice(1);
+  }
+  function buildFab(root){
+    plinth(root, 4.7);
+    const glass = std(0x9fc4e8, 0.05, 0.1, {transparent:true, opacity:0.13, depthWrite:false});
+    const frame = std(0x9aa6b6, 0.3, 0.8);
+    const granite = std(0x262a31, 0.62, 0.15);
+    const box = (p, w, h, d, m, x, y, z, sh) => add(p, new THREE.BoxGeometry(w, h, d), m, x, y, z, sh);
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    function between(p, a, b, r, m, sh){
+      const d = new THREE.Vector3().subVectors(b, a);
+      const mesh = add(p, cylY(r, r, d.length(), 16), m, (a.x+b.x)/2, (a.y+b.y)/2, (a.z+b.z)/2, sh);
+      mesh.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
+      return mesh;
+    }
+    const AMB = lin(0xf5a35c), CYN = lin(0x4fd8e8);
+
+    // FOUP: pod, door facing +x, top flange for the OHT gripper, a status lamp
+    const podM = std(0x2a3d5c, 0.35, 0.25, {transparent:true, opacity:0.82});
+    const FH = 0.365;   // floor to flange top
+    function mkFoup(){
+      const g = new THREE.Group(); root.add(g);
+      add(g, rbox(0.38, 0.025, 0.38, 0.008), MAT.dark, 0, 0.0125, 0);
+      add(g, rbox(0.4, 0.3, 0.4, 0.07), podM, 0, 0.175, 0);
+      add(g, rbox(0.03, 0.24, 0.3, 0.01), MAT.amber, 0.205, 0.17, 0);
+      add(g, cylY(0.04, 0.05, 0.03, 12), MAT.dark, 0, 0.335, 0);
+      add(g, rbox(0.2, 0.03, 0.2, 0.01), MAT.dark, 0, 0.35, 0);
+      const lamp = glow(0xf5a35c, 1.6);
+      add(g, rbox(0.012, 0.03, 0.06, 0.004), lamp, 0.222, 0.29, 0.11, false);
+      g.userData.lamp = lamp;
+      return g;
+    }
+
+    /* STOCKER: shelves on the back wall, a crane in the aisle behind the
+       glass, and an OHT port ledge outside the front face */
+    const SX0 = -3.4, SX1 = -2.2, SZ0 = -1.7, SZ1 = 1.3, SH = 2.75;
+    const scx = (SX0 + SX1)/2, scz = (SZ0 + SZ1)/2, SD = SZ1 - SZ0;
+    box(root, SX1 - SX0, 0.06, SD, MAT.dark, scx, TOP + 0.03, scz);
+    box(root, 0.05, SH, SD, MAT.shell, SX0 + 0.025, TOP + SH/2, scz);
+    [SZ0, SZ1].forEach(z => box(root, SX1 - SX0, SH, 0.05, MAT.shell, scx, TOP + SH/2, z));
+    box(root, SX1 - SX0 + 0.06, 0.08, SD + 0.06, MAT.shell, scx, TOP + SH + 0.04, scz);
+    box(root, 0.05, 0.3, SD, MAT.shell, SX1, TOP + 0.15, scz);
+    box(root, 0.02, SH - 0.3, SD, glass, SX1, TOP + 0.3 + (SH - 0.3)/2, scz, false);
+    [SZ0, SZ1].forEach(z => box(root, 0.07, SH, 0.07, frame, SX1, TOP + SH/2, z));
+    add(root, rbox(0.03, 0.025, SD - 0.2, 0.008), MAT.cyanG, SX1 + 0.03, TOP + SH - 0.1, scz, false);
+    const MX = -2.62, FS = -0.48, FP = 0.67;
+    const ROWS = [TOP + 0.25, TOP + 0.95, TOP + 1.65], COLS = [-1.3, -0.65, 0, 0.65];
+    const shelves = [];
+    ROWS.forEach(y => COLS.forEach(z => {
+      [-1, 1].forEach(s => box(root, 0.44, 0.03, 0.05, MAT.alu, MX + FS, y - 0.015, z + s*0.16));
+      box(root, 0.3, 0.03, 0.04, MAT.steel, SX0 + 0.15, y - 0.03, z);
+      shelves.push({y, z});
+    }));
+    const statics = shelves.map(s => { const f = mkFoup(); f.position.set(MX + FS, s.y, s.z); return f; });
+    const PZ = 0.9, PX = MX + FP, YP = TOP + 1.75;
+    add(root, rbox(0.5, 0.04, 0.5, 0.012), MAT.alu, PX, YP - 0.02, PZ);
+    [-1, 1].forEach(s => box(root, 0.46, 0.04, 0.04, MAT.steel, PX - 0.02, YP - 0.07, PZ + s*0.18));
+    add(root, rbox(0.03, 0.02, 0.4, 0.006), MAT.amberG, PX + 0.25, YP - 0.02, PZ, false);
+    box(root, 0.08, 0.03, SD - 0.1, MAT.steel, MX, TOP + 0.075, scz);
+    box(root, 0.08, 0.03, SD - 0.1, MAT.steel, MX, TOP + SH - 0.05, scz);
+    const mast = new THREE.Group(); mast.position.x = MX; root.add(mast);
+    add(mast, rbox(0.3, 0.1, 0.36, 0.02), MAT.dark, 0, TOP + 0.14, 0);
+    box(mast, 0.1, SH - 0.2, 0.1, MAT.shell, 0, TOP + 0.1 + (SH - 0.2)/2, 0);
+    add(mast, rbox(0.2, 0.08, 0.24, 0.02), MAT.dark, 0, TOP + SH - 0.12, 0);
+    const carr = new THREE.Group(); mast.add(carr);
+    add(carr, rbox(0.24, 0.16, 0.26, 0.03), MAT.cap, 0, -0.1, 0);
+    const tele = add(carr, new THREE.BoxGeometry(1, 0.03, 0.08), MAT.steel, 0, -0.04, 0);
+    const fork = new THREE.Group(); carr.add(fork);
+    add(fork, rbox(0.36, 0.022, 0.18, 0.006), MAT.dark, 0, -0.011, 0);
+    const HOME = [-0.3, TOP + 0.7];
+    const craneK = {};
+    function craneKeys(k){
+      if(craneK[k]) return craneK[k];
+      const zs = shelves[k].z, ys = shelves[k].y, lo = YP - 0.05, hi = YP + 0.04;
+      return craneK[k] = [
+        [0, HOME[0], HOME[1], 0], [0.8, zs, ys - 0.05, 0], [1.1, zs, ys - 0.05, FS], [1.3, zs, ys + 0.04, FS],
+        [1.6, zs, ys + 0.04, 0], [2.2, PZ, hi, 0], [2.5, PZ, hi, FP], [2.7, PZ, lo, FP], [2.95, PZ, lo, 0],
+        [24.8, PZ, lo, 0], [25.1, PZ, lo, FP], [25.3, PZ, hi, FP], [25.6, PZ, hi, 0], [26.3, zs, ys + 0.04, 0],
+        [26.6, zs, ys + 0.04, FS], [26.8, zs, ys - 0.05, FS], [27.1, zs, ys - 0.05, 0], [27.7, HOME[0], HOME[1], 0]];
+    }
+
+    /* OHT: a closed rail loop at ceiling height, ports on its front straight */
+    const RY = 4.3, zF = 0.9, zB = -0.5, rr = 0.7, zc = 0.2, x0 = -2.5, x1 = 0.6;
+    const Ls = x1 - x0, LL = 2*Ls + 2*Math.PI*rr;
+    function railXZ(s, o){
+      s = ((s % LL) + LL) % LL;
+      if(s < Ls){ o.x = x0 + s; o.z = zF; }
+      else if(s < Ls + Math.PI*rr){ const p = (s - Ls)/rr; o.x = x1 + rr*Math.sin(p); o.z = zc + rr*Math.cos(p); }
+      else if(s < 2*Ls + Math.PI*rr){ o.x = x1 - (s - Ls - Math.PI*rr); o.z = zB; }
+      else { const p = (s - 2*Ls - Math.PI*rr)/rr; o.x = x0 - rr*Math.sin(p); o.z = zc - rr*Math.cos(p); }
+      return o;
+    }
+    class RailCurve extends THREE.Curve {
+      constructor(dy){ super(); this.dy = dy; }
+      getPoint(t, tg){ const p = railXZ(t*LL, {}); return (tg || new THREE.Vector3()).set(p.x, RY + this.dy, p.z); }
+    }
+    add(root, new THREE.TubeGeometry(new RailCurve(0), 220, 0.06, 8, true), frame, 0, 0, 0, false);
+    add(root, new THREE.TubeGeometry(new RailCurve(0.09), 220, 0.028, 6, true), MAT.dark, 0, 0, 0, false);
+    const LPX = 0.15, LPZ = 0.9, YL = TOP + 0.75;
+    const sA = (MX + FP) - x0, sB = LPX - x0;
+    const oht = new THREE.Group(); root.add(oht);
+    add(oht, rbox(0.32, 0.1, 0.22, 0.03), MAT.dark, 0, RY - 0.08, 0);
+    add(oht, rbox(0.7, 0.3, 0.44, 0.06), MAT.shell, 0, RY - 0.3, 0);
+    add(oht, rbox(0.71, 0.04, 0.45, 0.01), MAT.amber, 0, RY - 0.22, 0);
+    add(oht, rbox(0.02, 0.05, 0.22, 0.008), MAT.cyanG, 0.355, RY - 0.33, 0, false);
+    const GB0 = RY - 0.47;
+    const grip = new THREE.Group(); oht.add(grip);
+    add(grip, rbox(0.3, 0.05, 0.3, 0.012), MAT.dark, 0, 0.025, 0);
+    const belts = [[-0.1, -0.1], [0.1, -0.1], [-0.1, 0.1], [0.1, 0.1]].map(([x, z]) => add(oht, new THREE.BoxGeometry(0.025, 1, 0.012), MAT.carbon, x, 0, z, false));
+    function setHoist(h){
+      grip.position.y = GB0 - h;
+      const len = Math.max(0.01, h - 0.03);
+      belts.forEach(b => { b.scale.y = len; b.position.y = GB0 - h/2 + 0.035; });
+    }
+    const hP = GB0 - (YP + FH), hL = GB0 - (YL + FH);
+
+    /* LOAD PORT + EFEM with a two-link wafer handler */
+    box(root, 0.44, YL - TOP - 0.03, 0.44, MAT.shell, LPX, TOP + (YL - TOP - 0.03)/2, LPZ);
+    add(root, rbox(0.5, 0.03, 0.5, 0.01), MAT.alu, LPX, YL - 0.015, LPZ);
+    add(root, rbox(0.03, 0.02, 0.36, 0.005), MAT.cyanG, LPX - 0.24, YL - 0.25, LPZ, false);
+    const EX0 = 0.4, EX1 = 1.25, EZ0 = 0.1, EZ1 = 1.45, EH = 1.9, ecx = (EX0 + EX1)/2, ecz = (EZ0 + EZ1)/2;
+    box(root, EX1 - EX0, 0.06, EZ1 - EZ0, MAT.dark, ecx, TOP + 0.03, ecz);
+    [[EX0, EZ0], [EX0, EZ1], [EX1, EZ1]].forEach(([x, z]) => box(root, 0.05, EH, 0.05, frame, x, TOP + EH/2, z));
+    box(root, 0.02, EH - 0.1, EZ1 - EZ0, glass, EX0, TOP + EH/2, ecz, false);
+    box(root, EX1 - EX0, EH - 0.1, 0.02, glass, ecx, TOP + EH/2, EZ1, false);
+    add(root, rbox(EX1 - EX0 + 0.06, 0.12, EZ1 - EZ0 + 0.06, 0.03), MAT.shell, ecx, TOP + EH + 0.06, ecz);
+    const HB = {x:0.85, z:0.75}, L1 = 0.58, L2 = 0.62;
+    add(root, cylY(0.16, 0.18, 0.12, 32), MAT.dark, HB.x, TOP + 0.12, HB.z);
+    const col = add(root, cylY(0.09, 0.09, 1, 24), MAT.shell, HB.x, 0, HB.z);
+    const hj1 = new THREE.Group(); hj1.position.set(HB.x, 1, HB.z); root.add(hj1);
+    add(hj1, cylY(0.13, 0.13, 0.1, 32), MAT.shell, 0, -0.09, 0);
+    add(hj1, rbox(L1, 0.07, 0.16, 0.03), MAT.shell, L1/2, -0.09, 0);
+    const hj2 = new THREE.Group(); hj2.position.x = L1; hj1.add(hj2);
+    add(hj2, cylY(0.09, 0.09, 0.08, 24), MAT.cap, 0, -0.045, 0);
+    add(hj2, rbox(L2 - 0.18, 0.05, 0.12, 0.02), MAT.shell, (L2 - 0.18)/2, -0.04, 0);
+    add(hj2, rbox(0.3, 0.012, 0.14, 0.004), MAT.dark, L2 - 0.08, -0.006, 0);
+    function solveH(x, z, y){
+      const u = x - HB.x, v = -(z - HB.z);
+      const D = Math.max(-1, Math.min(1, (u*u + v*v - L1*L1 - L2*L2)/(2*L1*L2)));
+      const q2 = Math.acos(D), q1 = Math.atan2(v, u) - Math.atan2(L2*Math.sin(q2), L1 + L2*Math.cos(q2));
+      hj1.rotation.y = q1; hj2.rotation.y = q2; hj1.position.y = y;
+      const len = Math.max(0.05, y - TOP - 0.3); col.scale.y = len; col.position.y = TOP + 0.18 + len/2;
+    }
+
+    /* EUV SCANNER: glass-fronted body, granite base, H-gantry wafer stage,
+       projection optics column, reticle stage on the roof, illuminator */
+    const KX0 = 1.25, KX1 = 3.45, KZ0 = -2.0, KZ1 = 0.2, KH = 2.1, kcx = (KX0 + KX1)/2, kcz = (KZ0 + KZ1)/2;
+    box(root, KX1 - KX0, 0.06, KZ1 - KZ0, MAT.dark, kcx, TOP + 0.03, kcz);
+    box(root, KX1 - KX0, KH, 0.06, MAT.shell, kcx, TOP + KH/2, KZ0);
+    box(root, 0.06, KH, KZ1 - KZ0, MAT.shell, KX1, TOP + KH/2, kcz);
+    box(root, 0.02, KH - 0.3, KZ1 - KZ0, glass, KX0, TOP + 0.3 + (KH - 0.3)/2, kcz, false);
+    box(root, KX1 - KX0, KH - 0.3, 0.02, glass, kcx, TOP + 0.3 + (KH - 0.3)/2, KZ1, false);
+    box(root, KX1 - KX0, 0.3, 0.06, MAT.shell, kcx, TOP + 0.15, KZ1);
+    box(root, KX1 - KX0 + 0.08, 0.1, KZ1 - KZ0 + 0.08, MAT.shell, kcx, TOP + KH + 0.05, kcz);
+    [[KX0, KZ1], [KX0, KZ0], [KX1, KZ1]].forEach(([x, z]) => box(root, 0.08, KH, 0.08, frame, x, TOP + KH/2, z));
+    add(root, rbox(KX1 - KX0 - 0.2, 0.025, 0.03, 0.008), MAT.cyanG, kcx, TOP + KH - 0.08, KZ1 + 0.04, false);
+    const yS = TOP + 0.62;
+    box(root, KX1 - KX0 - 0.2, 0.37, KZ1 - KZ0 - 0.2, granite, kcx, TOP + 0.06 + 0.185, kcz);
+    [KX0 + 0.15, KX1 - 0.15].forEach(x => box(root, 0.08, 0.05, KZ1 - KZ0 - 0.3, MAT.steel, x, TOP + 0.455, kcz));
+    const gBeam = box(root, KX1 - KX0 - 0.3, 0.08, 0.14, MAT.steel, kcx, TOP + 0.47, 0);
+    const chuck = new THREE.Group(); root.add(chuck);
+    add(chuck, rbox(0.42, 0.14, 0.42, 0.03), MAT.dark, 0, TOP + 0.5, 0);
+    add(chuck, cylY(0.19, 0.19, 0.05, 48), MAT.alu, 0, yS - 0.025, 0);
+    const LZ = {x:2.4, z:-0.85}, colTop = TOP + 1.98, colBot = yS + 0.26;
+    add(root, cylY(0.26, 0.26, colTop - colBot, 40), MAT.shell, LZ.x, (colTop + colBot)/2, LZ.z);
+    add(root, cylY(0.1, 0.2, 0.12, 32), MAT.dark, LZ.x, yS + 0.2, LZ.z);
+    [0.35, 0.75, 1.15].forEach(dy => { const r = add(root, new THREE.TorusGeometry(0.265, 0.02, 8, 48), MAT.cap, LZ.x, colBot + dy, LZ.z); r.rotation.x = Math.PI/2; });
+    const beamM = new THREE.MeshBasicMaterial({color:lin(0xc9a2ff), transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false});
+    add(root, new THREE.CylinderGeometry(0.02, 0.075, 0.14, 20, 1, true), beamM, LZ.x, yS + 0.07, LZ.z, false);
+    const flashM = new THREE.SpriteMaterial({map:dotTex, color:lin(0xd7b8ff), transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false});
+    const flash = new THREE.Sprite(flashM); flash.scale.setScalar(0.5); flash.position.set(LZ.x, yS + 0.02, LZ.z); root.add(flash);
+    PARTS.push({m:beamM, c:beamM.color.clone()}, {m:flashM, c:flashM.color.clone()});
+    const RT = TOP + KH + 0.1;
+    [-0.22, 0.22].forEach(dx => box(root, 0.05, 0.04, 0.9, MAT.steel, LZ.x + dx, RT + 0.02, LZ.z));
+    const ret = new THREE.Group(); ret.position.set(LZ.x, RT + 0.04, LZ.z); root.add(ret);
+    add(ret, rbox(0.54, 0.07, 0.38, 0.02), MAT.dark, 0, 0.035, 0);
+    add(ret, rbox(0.3, 0.012, 0.3, 0.004), MAT.glass, 0, 0.076, 0);
+    add(ret, rbox(0.3, 0.014, 0.02, 0.004), MAT.amberG, 0, 0.078, 0.15, false);
+    add(root, rbox(1.4, 0.5, 0.7, 0.06), MAT.shell, 2.3, TOP + KH + 0.35, -1.6);
+
+    /* EUV SOURCE: drive laser, vessel with a viewport on the tin plasma,
+       and the beam line up and over into the illuminator */
+    const SRC = {x:0.35, z:-2.6};
+    add(root, rbox(1.0, 1.5, 0.9, 0.08), MAT.shell, SRC.x, TOP + 0.75, SRC.z);
+    add(root, rbox(1.02, 0.04, 0.92, 0.01), MAT.cap, SRC.x, TOP + 1.42, SRC.z);
+    add(root, rbox(1.4, 0.38, 0.42, 0.05), MAT.dark, -0.9, TOP + 0.19, SRC.z);
+    add(root, rbox(1.2, 0.02, 0.02, 0.006), MAT.cyanG, -0.9, TOP + 0.3, SRC.z + 0.215, false);
+    const vp = add(root, new THREE.TorusGeometry(0.17, 0.035, 10, 40), MAT.dark, SRC.x, TOP + 0.9, SRC.z + 0.47);
+    const plasmaM = glow(0xd7a8ff, 2.0);
+    add(root, new THREE.SphereGeometry(0.06, 16, 10), plasmaM, SRC.x, TOP + 0.9, SRC.z + 0.47, false);
+    add(root, cylZ(0.16, 0.01, 32), glass, SRC.x, TOP + 0.9, SRC.z + 0.5, false);
+    const plM = new THREE.SpriteMaterial({map:dotTex, color:lin(0xc9a2ff), transparent:true, opacity:0.6, blending:THREE.AdditiveBlending, depthWrite:false});
+    const pl = new THREE.Sprite(plM); pl.scale.setScalar(0.55); pl.position.set(SRC.x, TOP + 0.9, SRC.z + 0.52); root.add(pl);
+    PARTS.push({m:plM, c:plM.color.clone()});
+    const coreM = glow(0xb58cff, 0.4);
+    const bA = V(SRC.x, TOP + 1.5, SRC.z), bB = V(SRC.x, TOP + 2.45, SRC.z), bC = V(1.6, TOP + 2.45, -1.6);
+    [[bA, bB], [bB, bC]].forEach(([a, b]) => { between(root, a, b, 0.09, glass, false); between(root, a, b, 0.028, coreM, false); });
+    add(root, new THREE.SphereGeometry(0.1, 16, 10), frame, bB.x, bB.y, bB.z);
+
+    /* the lot in transit and its wafer, with a live die map */
+    const F = mkFoup();
+    const WR = 0.16, DP = 0.04, dies = [];
+    for(let j=-4;j<4;j++){
+      const row = [];
+      for(let i=-4;i<4;i++){
+        const x = (i + 0.5)*DP, z = (j + 0.5)*DP;
+        if(Math.hypot(Math.abs(x) + DP/2, Math.abs(z) + DP/2) < WR*0.97) row.push([x, z]);
+      }
+      if((j + 4) % 2) row.reverse();
+      dies.push(...row);
+    }
+    const N = dies.length;
+    const wc = document.createElement('canvas'); wc.width = wc.height = 256;
+    const wg = wc.getContext('2d');
+    const wTex = new THREE.CanvasTexture(wc); wTex.encoding = THREE.sRGBEncoding;
+    let painted = -1;
+    function paintWafer(n){
+      if(n === painted) return; painted = n;
+      const gr = wg.createLinearGradient(0, 0, 256, 256);
+      gr.addColorStop(0, '#6f7fa8'); gr.addColorStop(0.45, '#b9a6d6'); gr.addColorStop(0.7, '#7fc3d4'); gr.addColorStop(1, '#5b6a92');
+      wg.fillStyle = gr; wg.fillRect(0, 0, 256, 256);
+      for(let i=0;i<n;i++){
+        const [x, z] = dies[i], px = 128 + z*800, py = 128 - x*800;
+        wg.fillStyle = 'rgba(200,160,255,0.75)'; wg.fillRect(px - 15, py - 15, 30, 30);
+      }
+      wg.strokeStyle = 'rgba(20,28,48,0.55)'; wg.lineWidth = 1.5;
+      for(let i=0;i<=256;i+=32){ wg.beginPath(); wg.moveTo(i, 0); wg.lineTo(i, 256); wg.stroke(); wg.beginPath(); wg.moveTo(0, i); wg.lineTo(256, i); wg.stroke(); }
+      wg.fillStyle = '#c9ced8'; wg.beginPath(); wg.arc(128, 128, 128, 0, Math.PI*2); wg.arc(128, 128, 118, 0, Math.PI*2, true); wg.fill();
+      wTex.needsUpdate = true;
+    }
+    paintWafer(0);
+    const W = add(root, new THREE.CylinderGeometry(WR, WR, 0.01, 48),
+      [std(0x9aa3b4, 0.3, 0.9), new THREE.MeshStandardMaterial({map:wTex, roughness:0.22, metalness:0.75}), std(0x8a93a3, 0.4, 0.8)]);
+
+    const T = 28, yW = YL + 0.16, CL = {x:1.62, z:-0.15};
+    const HK = [
+      [0, 0.62, 0.45, 1.3], [8.6, 0.62, 0.45, 1.3], [9.1, 0.52, 0.9, yW - 0.03], [9.4, LPX, LPZ, yW - 0.03],
+      [9.6, LPX, LPZ, yW + 0.01], [9.9, 0.52, 0.9, yW + 0.01], [10.4, CL.x, CL.z, yS + 0.05], [10.6, CL.x, CL.z, yS - 0.02],
+      [10.8, 1.05, 0.3, yS - 0.02], [11.1, 0.62, 0.45, 1.3], [16.0, 0.62, 0.45, 1.3], [16.4, 1.05, 0.3, yS - 0.02],
+      [16.7, CL.x, CL.z, yS - 0.02], [16.9, CL.x, CL.z, yS + 0.05], [17.4, 0.52, 0.9, yW + 0.01], [17.7, LPX, LPZ, yW + 0.01],
+      [17.9, LPX, LPZ, yW - 0.03], [18.1, 0.52, 0.9, yW - 0.03], [18.5, 0.62, 0.45, 1.3]];
+    const P = {}, Q = {};
+    const st = {k:0, u:0, count:0, done:0, exposing:false};
+    const lift = (u, a, depth) => { const e = u - a; return e < 0.7 ? depth*smoothstep(clamp01(e/0.7)) : depth*(1 - smoothstep(clamp01((e - 0.7)/0.7))); };
+    const SC = 11.4, SE = 15.4;
+    function update(t){
+      const n = Math.floor(t/T), u = t - n*T, k = n % shelves.length, sh = shelves[k];
+      statics.forEach((f, i) => { f.visible = i !== k; f.userData.lamp.emissive.copy(i < k ? CYN : AMB); });
+      // stocker crane
+      const [cz, cy, cf] = kf(craneKeys(k), u);
+      mast.position.z = cz; carr.position.y = cy; fork.position.x = cf;
+      tele.position.x = cf/2; tele.scale.x = Math.abs(cf) + 0.02;
+      // OHT
+      let s = sA, h = 0;
+      if(u >= 3.0 && u < 4.4) h = lift(u, 3.0, hP);
+      else if(u >= 4.4 && u < 7.2) s = sA + (sB - sA)*smoothstep((u - 4.4)/2.8);
+      else if(u >= 7.2 && u < 8.6){ s = sB; h = lift(u, 7.2, hL); }
+      else if(u >= 8.6 && u < 18.2) s = sB;
+      else if(u >= 18.2 && u < 19.6){ s = sB; h = lift(u, 18.2, hL); }
+      else if(u >= 19.6 && u < 23.4) s = sB + (sA + LL - sB)*smoothstep((u - 19.6)/3.8);
+      else if(u >= 23.4 && u < 24.8) h = lift(u, 23.4, hP);
+      railXZ(s, P); railXZ(s + 0.02, Q);
+      const yaw = Math.atan2(-(Q.z - P.z), Q.x - P.x);
+      oht.position.set(P.x, 0, P.z); oht.rotation.y = yaw; setHoist(h);
+      // the FOUP goes wherever its current owner holds it
+      let fr = 0;
+      if(u < 1.3 || u >= 26.8)                 F.position.set(MX + FS, sh.y, sh.z);
+      else if(u < 2.7 || u >= 25.3)            F.position.set(MX + cf, cy, cz);
+      else if(u < 3.7 || u >= 24.1)            F.position.set(PX, YP, PZ);
+      else if(u < 7.9 || u >= 18.9){          F.position.set(P.x, GB0 - h - FH, P.z); fr = yaw; }
+      else                                     F.position.set(LPX, YL, LPZ);
+      F.rotation.y = fr;
+      F.userData.lamp.emissive.copy(u >= SE ? CYN : AMB);
+      // wafer handler
+      const [hx, hz, hy] = kf(HK, u);
+      solveH(hx, hz, hy);
+      // wafer stage: load point, step to each die, scan it, back to load
+      let chx = CL.x, chz = CL.z, scan = 0, on = false, count = 0;
+      const dieAt = i => ({x:LZ.x - dies[i][0], z:LZ.z - dies[i][1]});
+      if(u >= 10.8 && u < SC){ const e = smoothstep((u - 10.8)/0.6), d = dieAt(0); chx = CL.x + (d.x - CL.x)*e; chz = CL.z + (d.z - CL.z)*e; }
+      else if(u >= SC && u < SE){
+        const p = (u - SC)/(SE - SC)*N, i = Math.min(N - 1, Math.floor(p)), e = p - i;
+        const d = dieAt(i), q = dieAt(Math.max(0, i - 1));
+        if(e < 0.3){ const m = smoothstep(e/0.3); chx = q.x + (d.x - q.x)*m; chz = q.z + (d.z - q.z)*m; }
+        else { chx = d.x; chz = d.z; scan = (i % 2 ? 1 : -1)*(-0.015 + 0.03*(e - 0.3)/0.7); chz += scan; on = true; }
+        count = i;
+      }
+      else if(u >= SE && u < 16.0){ const e = smoothstep((u - SE)/0.6), d = dieAt(N - 1); chx = d.x + (CL.x - d.x)*e; chz = d.z + (CL.z - d.z)*e; }
+      if(u >= SE) count = N;
+      chuck.position.set(chx, 0, chz); gBeam.position.z = chz;
+      ret.position.z = LZ.z - scan*4;
+      paintWafer(count);
+      // the wafer follows its owner too
+      if(u < 9.6 || u >= 17.9)        W.position.set(F.position.x, F.position.y + 0.16, F.position.z);
+      else if(u < 10.6 || u >= 16.9)  W.position.set(hx, hy + 0.006, hz);
+      else                            W.position.set(chx, yS + 0.005, chz);
+      // light: the source fires hard while a die is being exposed
+      const fl = 0.75 + 0.25*Math.sin(t*61) * Math.sin(t*37);
+      beamM.opacity = on ? 0.8*fl : 0;
+      flashM.opacity = on ? 0.9*fl : 0;
+      plasmaM.emissiveIntensity = on ? 3.6*fl : 0.7 + 0.25*Math.sin(t*3);
+      plM.opacity = on ? 0.9*fl : 0.3;
+      coreM.emissiveIntensity = on ? 2.4*fl : 0.4;
+      st.k = k; st.u = u; st.count = count; st.done = n + (u >= SE ? 1 : 0); st.exposing = on;
+    }
+    return {update, focus:[0.3, 1.6, -0.6], T, N, st, railXZ, LL, RY};
+  }
+
 
   /*  STAGE DRESSING: each stage's surroundings, built around the machine
      and driven by its live state where there is any to show.  */
@@ -3064,6 +3387,51 @@ document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark');}
     };
   }
 
+  function dressFab(root, api){
+    /* YELLOW ROOM: lithography bays are lit amber so the photoresist is not
+       exposed by the room light. Amber fan filter units, their laminar
+       downflow, hanger rods holding the OHT rail, a stack light on the
+       scanner and a panel printing the lot's live state. */
+    const CY = 6.0;
+    [[-2.6, -0.2], [-0.6, 1.5], [1.1, -0.9], [2.7, 0.9], [-0.5, -2.1]].forEach(([x, z]) => {
+      add(root, rbox(1.5, 0.05, 0.95, 0.02), glow(0xffcf7a, 1.0), x, CY, z, false);
+      add(root, rbox(1.62, 0.12, 1.07, 0.03), MAT.dark, x, CY + 0.09, z, false);
+      const sh = shaft(root, x, z, 0.75, 1.5, CY - 0.3, 0xffd58a, 0.045); sh.position.y = 0.3 + (CY - 0.3)/2;
+    });
+    const flow = swarm(root, mobile ? 150 : 360, 0xffd9a0, 0.045, 0.5,
+      (a, i) => { a[i*3] = (R01(i)-0.5)*7.5; a[i*3+1] = 0.3 + R01(i+3)*5.6; a[i*3+2] = -3 + R01(i+9)*5.4; },
+      (a, i, t, dt) => { a[i*3+1] -= dt*(0.45 + (i%7)*0.04); if(a[i*3+1] < 0.32) a[i*3+1] = CY - 0.1; });
+    const p = {};
+    for(let s=0.3; s<api.LL; s+=1.15){
+      api.railXZ(s, p);
+      add(root, cylY(0.015, 0.015, CY - api.RY - 0.1, 6), MAT.steel, p.x, (CY + api.RY + 0.1)/2, p.z, false);
+    }
+    const sl = new THREE.Group(); sl.position.set(3.3, TOP + 2.2, 0.08); root.add(sl);
+    add(sl, cylY(0.02, 0.02, 0.3, 8), MAT.steel, 0, 0.15, 0);
+    const lamps = [0x3fd17a, 0xf5a35c, 0xe5534b].map((c, i) => {
+      const m = glow(c, 0.25); add(sl, cylY(0.06, 0.06, 0.1, 18), m, 0, 0.36 + i*0.11, 0, false); return m;
+    });
+    const PH = [[3.0, 'STOCKER PICK'], [4.4, 'OHT HOIST'], [7.2, 'OHT TRANSIT'], [8.6, 'LOAD PORT'], [10.8, 'WAFER LOAD'],
+      [11.4, 'ALIGN'], [15.4, 'EUV EXPOSE'], [16.0, 'STAGE RETURN'], [18.2, 'WAFER UNLOAD'], [19.6, 'OHT HOIST'],
+      [23.4, 'OHT RETURN'], [24.8, 'STOCKER PORT'], [99, 'STOCKER STORE']];
+    const panel = holo(root, 2.1, 1.4, 0.4, 4.95, -2.7);
+    const S = api.st;
+    return (t, dt) => {
+      flow.update(t, dt);
+      lamps[0].emissiveIntensity = 1.8;
+      lamps[1].emissiveIntensity = S.exposing && Math.sin(t*9) > 0 ? 2.4 : 0.15;
+      lamps[2].emissiveIntensity = 0.12;
+      const phase = PH.find(q => S.u < q[0])[1];
+      panel.draw(t, (g, w, h) => {
+        holoFrame(g, w, h, 'LITHO BAY  LOT RUN');
+        holoRow(g, 112, 'FOUP from shelf', (S.k + 1) + ' / 12');
+        holoRow(g, 170, 'phase', phase);
+        holoRow(g, 228, 'dies exposed', S.count + ' / ' + api.N, S.count/api.N);
+        holoRow(g, 300, 'wafers exposed', String(S.done));
+      });
+    };
+  }
+
   /*  STAGES, pinned to real sections in document order  */
   const DEFS = [
     {sel:'.hero',     build:buildArm,   dress:dressArm,   cam:{az: 0.35, d:10.5, h:3.9, ly:1.55}, skyL:[0xc4ad84, 0xe6d6b4], sky:[0x050a16, 0x0f2140], hemi:0xa8c8ff, label:'Six-axis arm · pick and place'},
@@ -3073,6 +3441,7 @@ document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark');}
     // deck gates it (cards 1 and 2 show the SCARA, card 3 on flies the camera to the blimp)
     {sel:'#work',     gate:true, build:buildBlimp, dress:dressBlimp, cam:{az: 0.3, d:12.0, h:3.4, ly:2.8, sh:0.6}, skyL:[0x9a8a86, 0xe3c99c], sky:[0x070a1c, 0x1e2452], hemi:0xc0b8ff, label:'Blimp · catch and score'},
     {sel:'#projects', build:buildRover, dress:dressRover, cam:{az:-0.55, d:10.0, h:5.0, ly:1.1, sh:0.6, fit:1.22}, skyL:[0xbfa883, 0xe1d0ae], sky:[0x050912, 0x10203a], hemi:0xa8c8ff, label:'Rover, quadrotor and flapping wing'},
+    {sel:'#certs',    build:buildFab,   dress:dressFab,   cam:{az:-0.45, d:13.0, h:5.6, ly:1.9, sh:0.6, fit:1.3}, skyL:[0xcdb07a, 0xecdcb2], sky:[0x0b0803, 0x2e220c], hemi:0xffd89a, label:'Litho bay · stocker, OHT and EUV scanner'},
     {sel:'#contact',  build:buildTB4,   dress:dressTB4,   cam:{az:-0.1,  d:10.5, h:4.2, ly:0.75, sh:0.55}, skyL:[0xc6b08a, 0xe8d9b9], sky:[0x04070f, 0x0c1830], hemi:0xa8c8ff, label:'TurtleBot 4 · patrol'}
   ];
   const stages = DEFS.filter(s => document.querySelector(s.sel));
