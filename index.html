@@ -221,6 +221,16 @@ document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark');}
   .skill-card li{color:var(--muted);font-size:0.85rem;padding:0.3rem 0;border-bottom:1px dashed rgba(var(--line-rgb),0.1);}
   .skill-card li:last-child{border-bottom:none;}
 
+  /*  certifications  */
+  .cert-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.3rem;margin-top:2.8rem;}
+  .cthumb{display:block;margin:-1.6rem -1.5rem 1.35rem;aspect-ratio:1.414/1;border-radius:12px 12px 0 0;
+    overflow:hidden;background:var(--panel);border-bottom:1px solid var(--line);padding:0.9rem;}
+  .cthumb img{width:100%;height:100%;object-fit:contain;display:block;border-radius:3px;
+    box-shadow:0 6px 22px rgba(var(--shadow-rgb),0.35);transition:transform .5s;}
+  .gcard:hover .cthumb img{transform:scale(1.02);}
+  .cert .issuer{font-family:var(--mono);font-size:0.66rem;letter-spacing:0.06em;color:var(--muted);
+    margin:-0.2rem 0 0.8rem;line-height:1.6;}
+
   /*  contact  */
   .contact{padding-bottom:7rem;}
   .contact-links{display:flex;flex-wrap:wrap;gap:1rem;margin-top:2.3rem;align-items:center;}
@@ -598,6 +608,7 @@ document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark');}
       <a href="#work">Work</a>
       <a href="#projects">Projects</a>
       <a href="#skills">Skills</a>
+      <a href="#certs">Certifications</a>
       <a href="#contact">Contact</a>
     </div>
     <button class="theme-btn" id="themeBtn" type="button" aria-label="Switch to light theme">
@@ -998,9 +1009,40 @@ document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark');}
     </div>
   </section>
 
+  <!-- CERTIFICATIONS -->
+  <section id="certs" class="dock-r">
+    <div class="sec-label reveal"><span class="num">06</span>Industry Certifications</div>
+    <h2 class="reveal">Time inside the semiconductor industry.</h2>
+    <p class="lede reveal d1">
+      Two programmes from November 2026: one on how chips are made and measured, one on how
+      wafers move through a 300 mm fab. Both pick up where the
+      <a href="projects/wafer-cell.html" class="proj-link">wafer handling cell</a> left off, at the scale of a whole fab.
+    </p>
+    <div class="cert-grid">
+      <div class="gcard cert reveal">
+        <a class="cthumb" href="assets/certs/nl-us-semiconductor.jpg" target="_blank" rel="noopener" aria-label="View the NL-U.S. Semiconductor Talent Programme certificate"><img src="assets/certs/nl-us-semiconductor-thumb.jpg" alt="Certificate of Completion, NL-U.S. Semiconductor Talent Programme, awarded to Prajjwal Dutta, issued 19 November 2026" loading="lazy" decoding="async" width="720" height="544"></a>
+        <span class="gm">Certificate of Completion · Nov 2026</span>
+        <h4>NL-U.S. Semiconductor Talent Programme</h4>
+        <div class="issuer">ASU Ira A. Fulton Schools of Engineering · Ministry of Foreign Affairs of the Netherlands · with TU/e, ASM and ASML</div>
+        <p>Four days, 50 STEM students. At ASU I measured a real AlN Schottky diode on a probe station and a Keithley 4200 in Dr. Houqiang Fu's lab. At the ASML Training Center we covered holistic lithography and site-specific metrology, then toured the cleanroom: an EUV system, wafer stages, reticles and the inside of a DUV machine. At ASM it was ALD, atomic layer etching and advanced packaging, and a fully gowned tour of their cleanrooms and process chambers.</p>
+        <p style="margin-top:0.7rem">On the last day our team pitched to industry judges. Team 8 asked why our AlN power diodes behave so far from ideal: strong current density, but an ideality factor of about 3.6 instead of 1, and fitting one I-V curve could not say why. We proposed diagnosing first, with a quick fingerprint test for each of five suspects (interface, traps, tunneling, series resistance, cathode contact) before any fix such as ALD passivation or a new contact metal. My part was the measurement and the automated characterization approach.</p>
+        <span class="kpi">about 2,600 A/cm² at 20 V · ideality about 3.6 · 5 suspects</span>
+      </div>
+      <div class="gcard cert reveal d1">
+        <a class="cthumb" href="assets/certs/daifuku-amhs.jpg" target="_blank" rel="noopener" aria-label="View the Daifuku AMHS Basics certificate"><img src="assets/certs/daifuku-amhs-thumb.jpg" alt="Daifuku America Corporation Certificate of Achievement, AMHS Basics, awarded to Prajjwal Dutta, 20 November 2026" loading="lazy" decoding="async" width="720" height="565"></a>
+        <span class="gm">Certificate of Achievement · Nov 2026</span>
+        <h4>Daifuku AMHS Basics</h4>
+        <div class="issuer">Daifuku America Corporation · Semiconductor Training · 300 mm Automated Material Handling System</div>
+        <p>The machines that move FOUPs around a fab. In a stocker, a crane travels on a rail down the aisle while a carriage rides its vertical beam, putting the transfer robot at an exact shelf address to pick or place a FOUP. Overhead hoist transport vehicles run on ceiling rails and read bar codes along the track to know exactly where they are, with ZNCs handling traffic so vehicles stay apart at merges and branches.</p>
+        <p style="margin-top:0.7rem">I got hands-on with three vehicle types at the training facility, and the highlight was programming an OHT vehicle myself to pick up a FOUP from a load port.</p>
+        <span class="kpi">300 mm AMHS · stockers · OHT · FOUP handling</span>
+      </div>
+    </div>
+  </section>
+
   <!-- CONTACT -->
   <section id="contact" class="contact">
-    <div class="sec-label reveal"><span class="num">06</span>Contact</div>
+    <div class="sec-label reveal"><span class="num">07</span>Contact</div>
     <h2 class="reveal">Putting robots somewhere difficult?<br>I'd like to hear about it.</h2>
     <p class="lede reveal d1">
       I'm looking for full-time roles in autonomous systems, robotics and controls, starting January 2027.
